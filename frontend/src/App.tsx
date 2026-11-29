@@ -27,6 +27,13 @@ function formatTime(value: string | null) {
 export default function App() {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
   const [hasError, setHasError] = useState(false)
+  const [refreshCount, setRefreshCount] = useState(0)
+
+  function refreshEvents() {
+    setHasError(false)
+    setEvents(null)
+    setRefreshCount((count) => count + 1)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -46,11 +53,19 @@ export default function App() {
 
     void loadEvents()
     return () => controller.abort()
-  }, [])
+  }, [refreshCount])
 
   return (
     <main>
       <h1>Relay · Son event’ler</h1>
+
+      <button
+        type="button"
+        onClick={refreshEvents}
+        disabled={events === null && !hasError}
+      >
+        Yenile
+      </button>
 
       {hasError && (
         <p role="alert">Event’ler yüklenemedi. API bağlantısını kontrol et.</p>
