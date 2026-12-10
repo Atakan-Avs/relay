@@ -11,6 +11,13 @@ from app.async_queries import (
     record_webhook_failure,
 )
 from app.database import create_database_engine
+from app.err import (
+    INVALID_WEBHOOK_URL,
+    MISSING_DELIVERY_ATTEMPT_COUNT,
+    WEBHOOK_ATTEMPT_FAILED,
+    WEBHOOK_ATTEMPTS_EXHAUSTED,
+    WEBHOOK_DELIVERY_CLAIMED_AGAIN,
+)
 from app.schemas import EventCreate
 
 MAX_ATTEMPTS = 3
@@ -26,12 +33,12 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         return None
 
     if delivery.status == "failed":
-        print("Webhook delivery exhausted its attempts.", file=stderr)
+        print(WEBHOOK_ATTEMPTS_EXHAUSTED, file=stderr)
         return 1
 
     attempt_count = delivery.attempt_count
     if attempt_count is None:
-        raise RuntimeError("Claimed delivery has no attempt count.")
+        raise RuntimeError(MISSING_DELIVERY_ATTEMPT_COUNT)
 
     event = EventCreate.model_validate(
         {
@@ -69,7 +76,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             failure = next(result.all(), None)
         status = failure.status if failure is not None else "claim changed"
         print(
-            f"Webhook attempt failed ({type(error).__name__}). Status: {status}.",
+            WEBHOOK_ATTEMPT_FAILED.format(
+                error_type=type(error).__name__,
+                status=status,
+            ),
             file=stderr,
         )
         return 1
@@ -81,7 +91,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         updated = next(result.all(), None) is not None
 
     if not updated:
-        print("Webhook delivery was claimed again before completion.", file=stderr)
+        print(WEBHOOK_DELIVERY_CLAIMED_AGAIN, file=stderr)
         return 1
 
     print(f"Delivered webhook event {event.event_id}.")
@@ -116,9 +126,9 @@ def main() -> None:
     try:
         url = URL(args.webhook_url)
     except InvalidURL:
-        parser.error("webhook_url must be an absolute HTTP or HTTPS URL")
+        parser.error(INVALID_WEBHOOK_URL)
     if url.scheme not in {"http", "https"} or not url.host:
-        parser.error("webhook_url must be an absolute HTTP or HTTPS URL")
+        parser.error(INVALID_WEBHOOK_URL)
 
     try:
         exit_code = asyncio.run(run_worker(url, watch=args.watch))

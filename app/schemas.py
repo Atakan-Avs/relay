@@ -11,6 +11,8 @@ from pydantic import (
     field_validator,
 )
 
+from app.err import NON_FINITE_PAYLOAD
+
 
 def _contains_non_finite_number(value: JsonValue) -> bool:
     if isinstance(value, float):
@@ -38,7 +40,7 @@ class EventCreate(BaseModel):
     @classmethod
     def validate_payload(cls, payload: dict[str, JsonValue]) -> dict[str, JsonValue]:
         if _contains_non_finite_number(payload):
-            raise ValueError("Payload numbers must be finite")
+            raise ValueError(NON_FINITE_PAYLOAD)
         return payload
 
 

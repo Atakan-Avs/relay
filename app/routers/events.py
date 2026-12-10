@@ -1,5 +1,5 @@
 from json import dumps
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 
@@ -31,10 +31,15 @@ async def collect(event: EventCreate, request: Request) -> Response:
 async def list_events(
     request: Request,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    delivery_status: Annotated[
+        Literal["all", "pending", "delivered", "failed"], Query()
+    ] = "all",
 ) -> list[EventSummary]:
     engine = get_database_engine(request.app)
     async with engine.connect() as connection:
-        result = await list_recent_events(connection, limit=limit)
+        result = await list_recent_events(
+            connection, limit=limit, delivery_status=delivery_status
+        )
         return [
             EventSummary.model_validate(row, from_attributes=True)
             for row in result.all()
