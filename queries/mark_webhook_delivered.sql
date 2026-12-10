@@ -1,7 +1,9 @@
-UPDATE event_deliveries
-SET status = 'delivered', next_attempt_at = NULL
-WHERE event_id = :event_id
-    AND destination = 'webhook'
-    AND status = 'pending'
-    AND attempt_count = :attempt_count
-RETURNING event_id;
+update event_deliveries
+set
+    status = 'delivered',
+    next_attempt_at = null
+where event_id = :event_id
+    and destination = 'webhook'
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning event_id;

@@ -1,26 +1,37 @@
-WITH candidate AS (
-    SELECT event_id, destination, attempt_count >= :max_attempts AS exhausted
-    FROM event_deliveries
-    WHERE destination = 'webhook'
-        AND status = 'pending'
-        AND next_attempt_at <= CURRENT_TIMESTAMP
-    ORDER BY next_attempt_at, event_id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
+with candidate as (
+    select
+        event_id,
+        destination,
+        attempt_count >= :max_attempts as exhausted
+    from event_deliveries
+    where destination = 'webhook'
+        and status = 'pending'
+        and next_attempt_at <= current_timestamp
+    order by
+        next_attempt_at,
+        event_id
+    limit 1
+    for update skip locked
 )
-UPDATE event_deliveries AS delivery
-SET
-    status = CASE WHEN candidate.exhausted THEN 'failed' ELSE 'pending' END,
-    attempt_count = delivery.attempt_count + CASE WHEN candidate.exhausted THEN 0 ELSE 1 END,
-    next_attempt_at = CASE
-        WHEN candidate.exhausted THEN NULL
-        ELSE CURRENT_TIMESTAMP + INTERVAL '30 seconds'
-    END
-FROM candidate
-JOIN events AS event USING (event_id)
-WHERE delivery.event_id = candidate.event_id
-    AND delivery.destination = candidate.destination
-RETURNING
+update event_deliveries as delivery
+set
+    status = case
+        when candidate.exhausted then 'failed'
+        else 'pending'
+    end,
+    attempt_count = delivery.attempt_count + case
+        when candidate.exhausted then 0
+        else 1
+    end,
+    next_attempt_at = case
+        when candidate.exhausted then null
+        else current_timestamp + interval '30 seconds'
+    end
+from candidate
+join events as event using (event_id)
+where delivery.event_id = candidate.event_id
+    and delivery.destination = candidate.destination
+returning
     delivery.status,
     delivery.event_id,
     delivery.attempt_count,

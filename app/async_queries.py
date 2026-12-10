@@ -44,29 +44,40 @@ async def claim_webhook_delivery(
     conn: AsyncConnection, *, max_attempts: int | None
 ) -> DbOutput[ClaimWebhookDeliveryOutput]:
     result = await conn.execute(
-        text("""WITH candidate AS (
-    SELECT event_id, destination, attempt_count >= :max_attempts AS exhausted
-    FROM event_deliveries
-    WHERE destination = 'webhook'
-        AND status = 'pending'
-        AND next_attempt_at <= CURRENT_TIMESTAMP
-    ORDER BY next_attempt_at, event_id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
+        text("""with candidate as (
+    select
+        event_id,
+        destination,
+        attempt_count >= :max_attempts as exhausted
+    from event_deliveries
+    where destination = 'webhook'
+        and status = 'pending'
+        and next_attempt_at <= current_timestamp
+    order by
+        next_attempt_at,
+        event_id
+    limit 1
+    for update skip locked
 )
-UPDATE event_deliveries AS delivery
-SET
-    status = CASE WHEN candidate.exhausted THEN 'failed' ELSE 'pending' END,
-    attempt_count = delivery.attempt_count + CASE WHEN candidate.exhausted THEN 0 ELSE 1 END,
-    next_attempt_at = CASE
-        WHEN candidate.exhausted THEN NULL
-        ELSE CURRENT_TIMESTAMP + INTERVAL '30 seconds'
-    END
-FROM candidate
-JOIN events AS event USING (event_id)
-WHERE delivery.event_id = candidate.event_id
-    AND delivery.destination = candidate.destination
-RETURNING
+update event_deliveries as delivery
+set
+    status = case
+        when candidate.exhausted then 'failed'
+        else 'pending'
+    end,
+    attempt_count = delivery.attempt_count + case
+        when candidate.exhausted then 0
+        else 1
+    end,
+    next_attempt_at = case
+        when candidate.exhausted then null
+        else current_timestamp + interval '30 seconds'
+    end
+from candidate
+join events as event using (event_id)
+where delivery.event_id = candidate.event_id
+    and delivery.destination = candidate.destination
+returning
     delivery.status,
     delivery.event_id,
     delivery.attempt_count,
@@ -88,15 +99,30 @@ async def insert_event(
     payload: str | None,
 ) -> None:
     await conn.execute(
-        text("""WITH new_event AS (
-    INSERT INTO events (event_id, event_type, occurred_at, payload)
-    VALUES (:event_id, :event_type, :occurred_at, :payload)
-    ON CONFLICT (event_id) DO NOTHING
-    RETURNING event_id
+        text("""with new_event as (
+    insert into events (
+        event_id,
+        event_type,
+        occurred_at,
+        payload
+    )
+    values (
+        :event_id,
+        :event_type,
+        :occurred_at,
+        :payload
+    )
+    on conflict (event_id) do nothing
+    returning event_id
 )
-INSERT INTO event_deliveries (event_id, destination)
-SELECT event_id, 'webhook'
-FROM new_event;
+insert into event_deliveries (
+    event_id,
+    destination
+)
+select
+    event_id,
+    'webhook'
+from new_event;
 """),
         {
             "event_id": event_id,
@@ -122,22 +148,24 @@ async def list_recent_events(
     conn: AsyncConnection, *, delivery_status: str | None, limit: int | None
 ) -> DbOutput[ListRecentEventsOutput]:
     result = await conn.execute(
-        text("""SELECT
+        text("""select
     event.event_id,
     event.event_type,
     event.occurred_at,
     event.received_at,
-    delivery.status AS delivery_status,
+    delivery.status as delivery_status,
     delivery.attempt_count,
     delivery.next_attempt_at
-FROM events AS event
-LEFT JOIN event_deliveries AS delivery
-    ON delivery.event_id = event.event_id
-    AND delivery.destination = 'webhook'
-WHERE CAST(:delivery_status AS text) = 'all'
-    OR delivery.status = :delivery_status
-ORDER BY event.received_at DESC, event.event_id DESC
-LIMIT :limit;
+from events as event
+left join event_deliveries as delivery
+    on delivery.event_id = event.event_id
+    and delivery.destination = 'webhook'
+where cast(:delivery_status as text) = 'all'
+    or delivery.status = :delivery_status
+order by
+    event.received_at desc,
+    event.event_id desc
+limit :limit;
 """),
         {"delivery_status": delivery_status, "limit": limit},
     )
@@ -153,13 +181,15 @@ async def mark_webhook_delivered(
     conn: AsyncConnection, *, event_id: Any | None, attempt_count: int | None
 ) -> DbOutput[MarkWebhookDeliveredOutput]:
     result = await conn.execute(
-        text("""UPDATE event_deliveries
-SET status = 'delivered', next_attempt_at = NULL
-WHERE event_id = :event_id
-    AND destination = 'webhook'
-    AND status = 'pending'
-    AND attempt_count = :attempt_count
-RETURNING event_id;
+        text("""update event_deliveries
+set
+    status = 'delivered',
+    next_attempt_at = null
+where event_id = :event_id
+    and destination = 'webhook'
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning event_id;
 """),
         {"event_id": event_id, "attempt_count": attempt_count},
     )
@@ -179,15 +209,19 @@ async def record_webhook_failure(
     attempt_count: int | None,
 ) -> DbOutput[RecordWebhookFailureOutput]:
     result = await conn.execute(
-        text("""UPDATE event_deliveries
-SET
-    status = CASE WHEN CAST(:retry_seconds AS integer) IS NULL THEN 'failed' ELSE 'pending' END,
-    next_attempt_at = CURRENT_TIMESTAMP + CAST(:retry_seconds AS integer) * INTERVAL '1 second'
-WHERE event_id = :event_id
-    AND destination = 'webhook'
-    AND status = 'pending'
-    AND attempt_count = :attempt_count
-RETURNING status;
+        text("""update event_deliveries
+set
+    status = case
+        when cast(:retry_seconds as integer) is null then 'failed'
+        else 'pending'
+    end,
+    next_attempt_at = current_timestamp
+        + cast(:retry_seconds as integer) * interval '1 second'
+where event_id = :event_id
+    and destination = 'webhook'
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning status;
 """),
         {
             "retry_seconds": retry_seconds,

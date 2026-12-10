@@ -1,9 +1,13 @@
-UPDATE event_deliveries
-SET
-    status = CASE WHEN CAST(:retry_seconds AS integer) IS NULL THEN 'failed' ELSE 'pending' END,
-    next_attempt_at = CURRENT_TIMESTAMP + CAST(:retry_seconds AS integer) * INTERVAL '1 second'
-WHERE event_id = :event_id
-    AND destination = 'webhook'
-    AND status = 'pending'
-    AND attempt_count = :attempt_count
-RETURNING status;
+update event_deliveries
+set
+    status = case
+        when cast(:retry_seconds as integer) is null then 'failed'
+        else 'pending'
+    end,
+    next_attempt_at = current_timestamp
+        + cast(:retry_seconds as integer) * interval '1 second'
+where event_id = :event_id
+    and destination = 'webhook'
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning status;
