@@ -119,7 +119,7 @@ class ListRecentEventsOutput:
 
 
 async def list_recent_events(
-    conn: AsyncConnection, *, limit: int | None
+    conn: AsyncConnection, *, delivery_status: str | None, limit: int | None
 ) -> DbOutput[ListRecentEventsOutput]:
     result = await conn.execute(
         text("""SELECT
@@ -134,10 +134,12 @@ FROM events AS event
 LEFT JOIN event_deliveries AS delivery
     ON delivery.event_id = event.event_id
     AND delivery.destination = 'webhook'
+WHERE CAST(:delivery_status AS text) = 'all'
+    OR delivery.status = :delivery_status
 ORDER BY event.received_at DESC, event.event_id DESC
 LIMIT :limit;
 """),
-        {"limit": limit},
+        {"delivery_status": delivery_status, "limit": limit},
     )
     return DbOutput(ListRecentEventsOutput(*row) for row in result)  # type: ignore
 
