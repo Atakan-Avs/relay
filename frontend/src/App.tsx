@@ -28,6 +28,7 @@ export default function App() {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
   const [hasError, setHasError] = useState(false)
   const [refreshCount, setRefreshCount] = useState(0)
+  const [deliveryStatus, setDeliveryStatus] = useState('all')
 
   function refreshEvents() {
     setHasError(false)
@@ -55,6 +56,11 @@ export default function App() {
     return () => controller.abort()
   }, [refreshCount])
 
+  const filteredEvents =
+    events?.filter(
+      (event) => deliveryStatus === 'all' || event.delivery_status === deliveryStatus,
+    ) ?? []
+
   return (
     <main>
       <h1>Relay · Son event’ler</h1>
@@ -67,13 +73,30 @@ export default function App() {
         Yenile
       </button>
 
+      <label>
+        Webhook durumu{' '}
+        <select
+          value={deliveryStatus}
+          onChange={(event) => setDeliveryStatus(event.currentTarget.value)}
+        >
+          <option value="all">Tümü</option>
+          <option value="pending">Bekliyor</option>
+          <option value="delivered">Teslim edildi</option>
+          <option value="failed">Başarısız</option>
+        </select>
+      </label>
+
       {hasError && (
         <p role="alert">Event’ler yüklenemedi. API bağlantısını kontrol et.</p>
       )}
       {!hasError && events === null && <p role="status">Event’ler yükleniyor…</p>}
       {events?.length === 0 && <p>Henüz event kaydı yok.</p>}
 
-      {events && events.length > 0 && (
+      {events && events.length > 0 && filteredEvents.length === 0 && (
+        <p>Seçili durumda event yok.</p>
+      )}
+
+      {filteredEvents.length > 0 && (
         <div className="table-wrap">
           <table aria-label="Son event’ler">
             <thead>
@@ -86,7 +109,7 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {events.map((event) => (
+              {filteredEvents.map((event) => (
                 <tr key={event.event_id}>
                   <td>{event.event_type}</td>
                   <td>{formatTime(event.received_at)}</td>
