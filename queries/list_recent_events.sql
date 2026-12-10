@@ -1,16 +1,18 @@
-SELECT
+select
     event.event_id,
     event.event_type,
     event.occurred_at,
     event.received_at,
-    delivery.status AS delivery_status,
+    delivery.status as delivery_status,
     delivery.attempt_count,
     delivery.next_attempt_at
-FROM events AS event
-LEFT JOIN event_deliveries AS delivery
-    ON delivery.event_id = event.event_id
-    AND delivery.destination = 'webhook'
-WHERE CAST(:delivery_status AS text) = 'all'
-    OR delivery.status = :delivery_status
-ORDER BY event.received_at DESC, event.event_id DESC
-LIMIT :limit;
+from events as event
+left join event_deliveries as delivery
+    on delivery.event_id = event.event_id
+    and delivery.destination = 'webhook'
+where cast(:delivery_status as text) = 'all'
+    or delivery.status = :delivery_status
+order by
+    event.received_at desc,
+    event.event_id desc
+limit :limit;
