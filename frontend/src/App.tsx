@@ -36,12 +36,21 @@ export default function App() {
     setRefreshCount((count) => count + 1)
   }
 
+  function changeDeliveryStatus(nextStatus: string) {
+    setDeliveryStatus(nextStatus)
+    setHasError(false)
+    setEvents(null)
+  }
+
   useEffect(() => {
     const controller = new AbortController()
+    const params = new URLSearchParams({ delivery_status: deliveryStatus })
 
     async function loadEvents() {
       try {
-        const response = await fetch('/v1/events', { signal: controller.signal })
+        const response = await fetch(`/v1/events?${params}`, {
+          signal: controller.signal,
+        })
         if (!response.ok) {
           throw new Error(`Request failed with HTTP ${response.status}`)
         }
@@ -54,12 +63,7 @@ export default function App() {
 
     void loadEvents()
     return () => controller.abort()
-  }, [refreshCount])
-
-  const filteredEvents =
-    events?.filter(
-      (event) => deliveryStatus === 'all' || event.delivery_status === deliveryStatus,
-    ) ?? []
+  }, [deliveryStatus, refreshCount])
 
   return (
     <main>
@@ -77,7 +81,7 @@ export default function App() {
         Webhook durumu{' '}
         <select
           value={deliveryStatus}
-          onChange={(event) => setDeliveryStatus(event.currentTarget.value)}
+          onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
         >
           <option value="all">Tümü</option>
           <option value="pending">Bekliyor</option>
@@ -90,13 +94,16 @@ export default function App() {
         <p role="alert">Event’ler yüklenemedi. API bağlantısını kontrol et.</p>
       )}
       {!hasError && events === null && <p role="status">Event’ler yükleniyor…</p>}
-      {events?.length === 0 && <p>Henüz event kaydı yok.</p>}
 
-      {events && events.length > 0 && filteredEvents.length === 0 && (
-        <p>Seçili durumda event yok.</p>
+      {events?.length === 0 && (
+        <p>
+          {deliveryStatus === 'all'
+            ? 'Henüz event kaydı yok.'
+            : 'Seçili durumda event yok.'}
+        </p>
       )}
 
-      {filteredEvents.length > 0 && (
+      {events && events.length > 0 && (
         <div className="table-wrap">
           <table aria-label="Son event’ler">
             <thead>
@@ -109,7 +116,7 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {filteredEvents.map((event) => (
+              {events.map((event) => (
                 <tr key={event.event_id}>
                   <td>{event.event_type}</td>
                   <td>{formatTime(event.received_at)}</td>
